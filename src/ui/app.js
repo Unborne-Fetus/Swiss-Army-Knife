@@ -3,7 +3,7 @@
 const el=id=>document.getElementById(id);
 const state={
   tab:'dashboard',port:8080,session:'',mode:'connecting',adBlocking:true,
-  snapshot:null,sortField:'name',sortDirection:'asc',
+  snapshot:null,savePreviewBusy:false,saveMode:localStorage.getItem('sak-save-preview')==='auto'?'auto':'',sortField:'name',sortDirection:'asc',
   busy:false,scanning:false,catalogLoaded:false,
   catalogPage:{isDetail:false,canGoBack:false}
 };
@@ -42,7 +42,7 @@ function setMetrics(items,available){
   const sum=key=>items.reduce((total,item)=>total+(Number(item[key])||0),0);
   el('metricTypes').textContent=available?num(items.length):'—';
   el('metricItems').textContent=available?num(sum('total')):'—';
-  const rates=available&&state.snapshot&&state.snapshot.rateSource!=='unavailable';
+  const rates=available&&state.snapshot?.mode==='live'&&state.snapshot.rateSource!=='unavailable';
   el('metricProd').textContent=rates?num(sum('produced')):'—';
   el('metricCons').textContent=rates?num(sum('consumed')):'—';
 }
@@ -97,7 +97,8 @@ function renderTable(){
     const name=document.createElement('td');name.className='item-name';
     const line=document.createElement('div');line.className='item-line';
     const icon=document.createElement('span');icon.className='item-icon';
-    requestIcon(item,icon);
+    if(state.snapshot?.mode==='live' && state.mode==='live')requestIcon(item,icon);
+    else icon.textContent=(item.name||'?').slice(0,1).toUpperCase();
     const details=document.createElement('span');details.className='item-details';
     const title=document.createElement('strong');title.textContent=item.name;
     const subtitle=document.createElement('small');subtitle.textContent=item.id;
@@ -136,10 +137,63 @@ function renderLive(snapshot){
   el('snapshotTitle').textContent='Live factory overview';
   el('snapshotSubtitle').textContent='Last sync: '+new Date(snapshot.capturedAt).toLocaleString()+
     (snapshot.rateSource==='unavailable'?' · Production-rate integration unavailable':' · Production rates available');
+  el('itemsHeldSource').textContent='Storage and dimensional depot';
   el('syncTag').textContent='LIVE · REFRESH 10 SEC';
   el('sourceNote').textContent=(snapshot.warnings||[]).join(' ')||
     'Totals are storage and dimensional depot counts; production/consumption are the reported per-minute machine rates.';
   setMetrics(snapshot.items||[],true);renderTable();
+}
+function renderSave(snapshot,older=false){
+  state.snapshot=snapshot;
+  el('connectionText').textContent='Showing local save';
+  el('liveTitle').textContent='Live monitoring not connected';
+  el('snapshotTitle').textContent='Saved inventory';
+  el('snapshotSubtitle').textContent=(snapshot.session||snapshot.name)+' · Saved '+new Date(snapshot.capturedAt).toLocaleString()+(older?' · Last readable save':'');
+  el('syncTag').textContent='LOCAL SAVE · NOT LIVE';
+  el('itemsHeldSource').textContent='Items in parsed save inventories';
+  el('sourceNote').textContent=(snapshot.warnings||[]).join(' ');
+  setMetrics(snapshot.items||[],true);renderTable();
+}
+async function previewSave(manual=false,explicit=false){
+  if(state.savePreviewBusy)return;
+  state.savePreviewBusy=true;
+  el('previewSaveBtn').disabled=true;
+  el('chooseSaveBtn').disabled=true;
+  if(explicit || state.snapshot?.mode!=='save')el('savePreviewStatus').textContent='Reading saved inventory…';
+  try {
+    const result=manual?{status:'ready',snapshot:await window.sak.chooseSave()}:await window.sak.previewSave();
+    if(!result.snapshot){
+      if(!manual)el('savePreviewStatus').textContent=({
+        'no-saves':'No save found in the default folder. Save your world in Satisfactory or choose a file.',
+        saving:'Satisfactory is writing a save. Checking again shortly.',
+        unreadable:'Could not read a recent save. Try choosing an earlier save.'
+      })[result.status]||'No saved inventory was available.';
+      else el('savePreviewStatus').textContent='No save selected.';
+      return;
+    }
+    if(state.mode!=='live')renderSave(result.snapshot,result.older);
+    el('savePreviewStatus').textContent=manual?'Showing the file you selected.':'Looking for new local saves while live data is unavailable.';
+  }catch(error){
+    el('savePreviewStatus').textContent='Could not read the save: '+(error.message||String(error));
+  }finally{
+    state.savePreviewBusy=false;
+    el('previewSaveBtn').disabled=false;
+    el('chooseSaveBtn').disabled=false;
+  }
+}
+function renderDisconnected(reason){
+  setConnection('offline',reason);
+  el('connectionErrorText').textContent=reason;
+  if(state.snapshot?.mode==='save'){
+    el('connectionText').textContent='Showing local save';
+    el('liveTitle').textContent='Live monitoring not connected';
+  }else{
+    el('snapshotSubtitle').textContent=state.snapshot?
+      'Connection interrupted · Values below are from your last successful sync.':
+      'Show your latest local save or connect live monitoring.';
+    el('syncTag').textContent='RECONNECTING';
+  }
+  if(state.saveMode==='auto')void previewSave();
 }
 async function readLive(silent=false){
   if(state.busy)return;
@@ -153,19 +207,10 @@ async function readLive(silent=false){
       if(!silent)toast('Factory data synchronized on port '+result.port+'.');
       return;
     }
-    const last=state.snapshot;
-    const reason=result.message||'Ficsit Remote Monitoring is not responding.';
-    setConnection('offline',reason);
-    el('connectionErrorText').textContent=reason;
-    el('snapshotSubtitle').textContent=last?
-      'Connection interrupted · Values below are from your last successful sync.':
-      'Live statistics will appear as soon as Ficsit Remote Monitoring connects.';
-    el('syncTag').textContent='RECONNECTING';
+    renderDisconnected(result.message||'Ficsit Remote Monitoring is not responding.');
     if(!silent)toast('Not connected yet. Follow the instructions on the dashboard.',true);
   }catch(error){
-    setConnection('offline','Unable to check the local monitoring service.');
-    el('connectionErrorText').textContent=error.message||String(error);
-    el('syncTag').textContent='RECONNECTING';
+    renderDisconnected(error.message||'Unable to check the local monitoring service.');
     if(!silent)toast(error.message||String(error),true);
   }finally{state.busy=false;}
 }
@@ -257,6 +302,20 @@ document.querySelectorAll('[data-tab]').forEach(button=>
 document.querySelectorAll('[data-sort]').forEach(button=>
   button.addEventListener('click',()=>selectSort(button.dataset.sort)));
 el('refreshBtn').addEventListener('click',()=>action(()=>readLive(false)));
+el('previewSaveBtn').addEventListener('click',()=>{
+  state.saveMode='auto';
+  localStorage.setItem('sak-save-preview','auto');
+  void previewSave(false,true);
+});
+el('chooseSaveBtn').addEventListener('click',()=>{
+  state.saveMode='manual';
+  localStorage.removeItem('sak-save-preview');
+  void previewSave(true,true);
+});
+el('copyMonitorBtn').addEventListener('click',()=>action(async()=>{
+  await window.sak.copyMonitorCommand();
+  toast('Command copied. Paste it into Satisfactory’s in-game chat.');
+}));
 el('retryConnectionBtn').addEventListener('click',()=>action(()=>readLive(false)));
 el('openConnectionSettingsBtn').addEventListener('click',()=>switchTab('settings'));
 el('installFRMBtn').addEventListener('click',()=>action(()=>window.sak.openSiteExternally('mod-install')));
@@ -358,10 +417,11 @@ async function initialize(){
   el('coreVersionStatus').textContent=compatible?
     'Main process '+bridge.version+' · Live telemetry and privacy IPC available.' :
     'Old main process detected. Quit and relaunch the updated executable.';
-  renderProtection(await window.sak.getAdBlocking());
+  window.sak.getAdBlocking().then(renderProtection).catch(()=>{});
   el('monitorPort').value=state.port;
-  if(state.session){el('currentSession').textContent='Session: '+state.session;await updateInstalled();}
-  await Promise.all([readLive(true),refreshSessions(),scanAutomatically()]);
+  if(state.session)el('currentSession').textContent='Session: '+state.session;
+  if(state.saveMode==='auto')void previewSave();
+  await Promise.allSettled([readLive(true),refreshSessions(),scanAutomatically(),state.session?updateInstalled():null]);
 }
 updateSortHeading();
 initialize().catch(error=>toast(error.message,true));

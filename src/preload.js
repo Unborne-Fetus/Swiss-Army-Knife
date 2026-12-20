@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('sak',{
     ipcRenderer.on('adblock:state',listener);
     return ()=>ipcRenderer.removeListener('adblock:state',listener);
   },
+  previewSave:()=>ipcRenderer.invoke('saves:preview'),
+  copyMonitorCommand:()=>ipcRenderer.invoke('live:copy-start-command'),
   autoScan:()=>ipcRenderer.invoke('auto:scan'),
   catalogOpen:()=>ipcRenderer.invoke('catalog:open'),
   toolShow:(name,rect)=>ipcRenderer.invoke('tools:show',name,rect),

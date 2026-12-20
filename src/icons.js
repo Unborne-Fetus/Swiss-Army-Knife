@@ -18,7 +18,7 @@ function makeIconLoader(fetcher=fetch){
     const request=(async()=>{
       try{
         const url='http://127.0.0.1:'+n+'/Icons/'+encodeURIComponent(clean)+'.png';
-        const response=await fetcher(url,{signal:AbortSignal.timeout(4000)});
+        const response=await fetcher(url,{signal:AbortSignal.timeout(4000),redirect:'error'});
         if(!response.ok)return null;
         if(Number(response.headers.get('content-length')||0)>512*1024)return null;
         const bytes=Buffer.from(await response.arrayBuffer());

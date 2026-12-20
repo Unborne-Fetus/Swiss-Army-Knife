@@ -56,6 +56,7 @@ function fromTelemetry(world, cloud, stats, factory) {
   } else if (Array.isArray(factory)) {
     rateSource = 'factory';
     for (const machine of factory) {
+      if(!machine || typeof machine!=='object')continue;
       for (const entry of (Array.isArray(machine.production) ? machine.production : [])) {
         const row = ensure(entry);
         if (row) row.produced = (row.produced || 0) + numeric(entry.CurrentProd);
@@ -82,7 +83,7 @@ function extractSaveInventory(save) {
   let components = 0;
   let stacksRead = 0;
   for (const level of (Array.isArray(save && save.levels) ? save.levels : Object.values((save && save.levels) || {}))) {
-    for (const object of Array.isArray(level.objects) ? level.objects : []) {
+    for (const object of Array.isArray(level?.objects) ? level.objects : []) {
       const property = object && object.properties && object.properties.mInventoryStacks;
       if (!property) continue;
       const stacks = property.values || property.value;

@@ -8,6 +8,9 @@ const {getLiveSnapshot,validatePort} = require('./telemetry');
 const {listSaves,loadSaveSnapshot} = require('./saves');
 const blueprints = require('./blueprints');
 const {AutoDiscovery} = require('./autodiscovery');
+const {SavePreview,parseInWorker} = require('./save-preview');
+const savePreview=new SavePreview();
+const {clipboard}=require('electron');
 const {catalog}=require('./catalog');
 const {createTools}=require('./embedded-tools');
 const {makeIconLoader}=require('./icons');
@@ -173,8 +176,8 @@ async function scanActiveSave() {
   if(result.latest && !manualSession && result.latest.session!==selectedSession) {
     selectedSession=result.latest.session;
     // Create the blueprint folder automatically, even for a first-time session.
-    await fs.mkdir(path.join(blueprints.blueprintRoot(),selectedSession),{recursive:true});
-    await persistSettings();
+    // Installation creates the directory when needed. Discovery is read-only.
+    await persistSettings().catch(()=>{});
   }
   return {...result,selectedSession,manualSession};
 }
@@ -190,7 +193,7 @@ function handlers() {
   ipcMain.handle('bridge:status',()=>({
     version:app.getVersion(),
     protocol:2,
-    features:['live:poll','adblock:status','adblock:set','live:automatic']
+    features:['live:poll','adblock:status','adblock:set','live:automatic','saves:preview']
   }));
   ipcMain.handle('adblock:status',()=>adBlocking?adBlocking.status():{
     enabled:adBlockingEnabled,active:false,loading:true,error:null
@@ -210,7 +213,7 @@ function handlers() {
       const snapshot=await getLiveSnapshot(result.port,{world:result.world});
       if(port!==result.port){
         port=result.port;
-        await persistSettings();
+        await persistSettings().catch(()=>{});
       }
       return {connected:true,port,snapshot};
     }catch(error){
@@ -261,6 +264,8 @@ function handlers() {
     return scanActiveSave();
   });
   ipcMain.handle('settings:get',()=>({session:selectedSession,manualSession,port,manualPort,adBlocking:adBlockingEnabled,blueprintRoot:blueprints.blueprintRoot()}));
+  ipcMain.handle('saves:preview',()=>savePreview.latest());
+  ipcMain.handle('live:copy-start-command',()=>clipboard.writeText('/frm http start'));
   ipcMain.handle('saves:list',()=>listSaves());
   ipcMain.handle('saves:load',(_event,filePath)=>loadSaveSnapshot(filePath));
   ipcMain.handle('saves:choose',async()=>{
@@ -269,7 +274,7 @@ function handlers() {
       filters:[{name:'Satisfactory saves',extensions:['sav']}]
     });
     if(result.canceled || !result.filePaths.length) return null;
-    return loadSaveSnapshot(result.filePaths[0]);
+    return parseInWorker(result.filePaths[0]);
   });
   ipcMain.handle('live:read',async(_event,newPort)=>{
     port=validatePort(newPort);
@@ -285,8 +290,8 @@ function handlers() {
   ipcMain.handle('blueprints:select',async(_event,session)=>{
     selectedSession=blueprints.safeSession(session);
     manualSession=true;
-    await fs.mkdir(path.join(blueprints.blueprintRoot(),selectedSession),{recursive:true});
-    await persistSettings();
+    // Installation creates the directory when needed. Discovery is read-only.
+    await persistSettings().catch(()=>{});
     return {session:selectedSession,installed:await blueprints.listInstalled(selectedSession)};
   });
   ipcMain.handle('blueprints:installed',()=>selectedSession ? blueprints.listInstalled(selectedSession) : []);

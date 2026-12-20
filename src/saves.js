@@ -13,16 +13,20 @@ async function listSaves() {
   const root = saveRoot();
   const result = [];
   async function visit(dir, depth) {
-    if (depth > 3 || result.length > 500) return;
+    if (depth > 3 || result.length >= 500) return;
     let entries;
     try { entries = await fs.readdir(dir,{withFileTypes:true}); }
     catch (error) { if(error.code === 'ENOENT') return; throw error; }
     for (const entry of entries) {
+      if(result.length>=500)break;
       if (entry.isSymbolicLink()) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory() && entry.name.toLowerCase() !== 'blueprints') await visit(full,depth+1);
       else if (entry.isFile() && entry.name.toLowerCase().endsWith('.sav')) {
-        const stats = await fs.stat(full);
+        let stats;
+        try { stats=await fs.lstat(full); }
+        catch(error){if(['ENOENT','EACCES','EPERM'].includes(error.code))continue;throw error;}
+        if(!stats.isFile())continue;
         result.push({path:full,name:entry.name,modifiedAt:stats.mtime.toISOString(),bytes:stats.size});
       }
     }

@@ -5,7 +5,7 @@ const path = require('node:path');
 const COMMON_PORTS=Object.freeze([8080,8081,8090]);
 function extractFRMConfig(ini=''){
   if(typeof ini!=='string')return {detected:false,port:null,autostart:null};
-  const detected=/FicsitRemoteMonitoring\./i.test(ini);
+  const detected=/FicsitRemoteMonitoring(?:\.|\])/i.test(ini);
   const portLine=ini.split(/\r?\n/).find(line=>/^\s*(?:FicsitRemoteMonitoring\.)?(?:Server\.)?uWS\.Port\s*=/i.test(line));
   let port=null;
   if(portLine){
@@ -52,11 +52,14 @@ function helpfulMessage(code,config={},port=8080){
 async function probeFRM(port,fetcher=fetch,timeoutMs=1500){
   try{
     const response=await fetcher('http://127.0.0.1:'+port+'/getWorldInv',
-      {signal:AbortSignal.timeout(timeoutMs)});
+      {signal:AbortSignal.timeout(timeoutMs),redirect:'error'});
     if(response.status===401||response.status===403)return {ok:false,kind:'unauthorized'};
     if(!response.ok)return {ok:false,kind:'wrong-service'};
-    const world=await response.json();
-    if(!Array.isArray(world))return {ok:false,kind:'incompatible'};
+    let world;
+    try { world=await response.json(); } catch { return {ok:false,kind:'wrong-service'}; }
+    if(!Array.isArray(world) || (world.length && !world.every(item=>item &&
+      typeof item.ClassName==='string' && item.ClassName && Number.isFinite(Number(item.Amount)))))
+      return {ok:false,kind:'incompatible'};
     return {ok:true,port,world};
   }catch{return {ok:false,kind:'unavailable'};}
 }
@@ -64,10 +67,14 @@ async function findFRM(requestedPort,{manual=false,config=null,probe=probeFRM}={
   const settings=config||await readFRMConfig();
   const ports=candidatePorts(requestedPort,settings.port,manual);
   let firstFailure=null;
-  for(const port of ports){
-    const result=await probe(port);
+  // Start only known candidate ports concurrently so a stale/occupied default
+  // cannot delay discovery of a valid FRM service by multiple timeouts.
+  const checks=ports.map(port=>Promise.resolve().then(()=>probe(port)).catch(()=>({ok:false,kind:'unavailable'})));
+  const rank={unavailable:0,'wrong-service':1,incompatible:2,unauthorized:3};
+  for(const [index,port] of ports.entries()){
+    const result=await checks[index];
     if(result.ok)return {ok:true,port,world:result.world,config:settings,attempted:ports};
-    if(!firstFailure||result.kind!=='unavailable')firstFailure={...result,port};
+    if(!firstFailure || rank[result.kind]>rank[firstFailure.kind])firstFailure={...result,port};
   }
   const kind=firstFailure?.kind||'unavailable';
   return {ok:false,code:kind,port:requestedPort,config:settings,attempted:ports,

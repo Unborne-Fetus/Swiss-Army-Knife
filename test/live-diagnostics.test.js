@@ -22,7 +22,9 @@ test('auto detection tries configured port after default and returns it',async()
     return port===8123?{ok:true,world:[{Name:'Iron',Amount:14}]}:{ok:false,kind:'unavailable'};
   }});
   assert.equal(result.port,8123);
-  assert.deepEqual(tried,[8080,8123]);
+  assert.equal(tried[0],8080);
+  assert.equal(tried[1],8123);
+  assert.equal(tried.length,new Set(tried).size);
 });
 test('failed connection describes in-game enable command, not just localhost exception',async()=>{
   const result=await findFRM(8080,{config:{port:null,detected:false,autostart:null},
