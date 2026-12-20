@@ -1,12 +1,12 @@
 # Swiss Army Knife — Satisfactory Companion
 
-**Swiss Army Knife 0.3.0** is an unofficial Windows companion for live Satisfactory inventories, Satisfactory Calculator map/planners, and automatic community blueprint installation.
+**Swiss Army Knife 0.4.0** is an unofficial Windows companion for live Satisfactory inventories, Satisfactory Calculator map/planners, and automatic community blueprint installation.
 
 ## Quick start on Windows
 
 1. Download the Windows artifact from [the latest successful build](https://github.com/Unborne-Fetus/Swiss-Army-Knife/actions/workflows/build.yml), unzip it, and run the portable EXE. No Node.js or npm setup is required.
-2. If Ficsit Remote Monitoring is already running, the dashboard connects automatically. Otherwise click **Show latest local save** to get a saved inventory without installing a mod. The app remembers that choice, and you can select a different file instead.
-3. For live production and consumption rates, install [Ficsit Remote Monitoring](https://ficsit.app/mod/FicsitRemoteMonitoring), load your world, and use **Copy start command** to copy `/frm http start` into in-game chat. The app reconnects automatically. Set **Web Server Autostart** in FRM if you want this to happen on future game loads.
+2. Open the app. It automatically finds your latest readable local save and refreshes after you save again. There is no mod or setup needed for this mode. Use **Choose save file** to override the automatic selection.
+3. A separate [Swiss Army Knife Telemetry module](mod/README.md) is included as source. Once built and bundled with the matching SDK, it can provide local live storage and Depot data without FRM. This desktop release does not contain the Unreal binary. FRM is still an optional connection in Settings.
 
 Saved inventory is read locally and has no live rates. It can include player and machine inventories, so it is not equivalent to the live storage-only numbers. The app never writes to a save or changes the mod configuration. Blueprint tools still require a target session; the app can find it from your latest save.
 

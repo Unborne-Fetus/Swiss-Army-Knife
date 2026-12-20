@@ -3,7 +3,7 @@
 const el=id=>document.getElementById(id);
 const state={
   tab:'dashboard',port:8080,session:'',mode:'connecting',adBlocking:true,
-  snapshot:null,savePreviewBusy:false,saveMode:localStorage.getItem('sak-save-preview')==='auto'?'auto':'',sortField:'name',sortDirection:'asc',
+  snapshot:null,savePreviewBusy:false,saveMode:'auto',frmEnabled:localStorage.getItem('sak-frm')==='enabled',sortField:'name',sortDirection:'asc',
   busy:false,scanning:false,catalogLoaded:false,
   catalogPage:{isDetail:false,canGoBack:false}
 };
@@ -30,12 +30,12 @@ function setConnection(status,message){
   const connected=status==='live';
   el('connectionDot').classList.toggle('online',connected);
   el('liveDot').classList.toggle('online',connected);
-  el('connectionText').textContent=connected?'Live factory connected':'Waiting for live game';
-  el('liveTitle').textContent=connected?'Connected to Satisfactory':'Reconnecting automatically';
+  el('connectionText').textContent=connected?'Live factory connected':'Watching local saves';
+  el('liveTitle').textContent=connected?'Connected to Satisfactory':'Automatic save tracking';
   el('liveMessage').textContent=message||'Start Satisfactory with Ficsit Remote Monitoring enabled.';
   el('settingsStatus').textContent=connected?
-    'Live monitoring connected on port '+state.port+'.':
-    'Live monitoring is not yet available. See the connection instructions on the dashboard.';
+    (state.snapshot?.source==='own-mod'?'Swiss Army Knife live telemetry is active.':'FRM connected on port '+state.port+'.'):
+    'Saved inventory works without a mod. Live telemetry is optional.';
   el('connectionHelp').hidden=connected;
 }
 function setMetrics(items,available){
@@ -97,7 +97,7 @@ function renderTable(){
     const name=document.createElement('td');name.className='item-name';
     const line=document.createElement('div');line.className='item-line';
     const icon=document.createElement('span');icon.className='item-icon';
-    if(state.snapshot?.mode==='live' && state.mode==='live')requestIcon(item,icon);
+    if(state.snapshot?.mode==='live' && state.mode==='live' && state.snapshot.source!=='own-mod')requestIcon(item,icon);
     else icon.textContent=(item.name||'?').slice(0,1).toUpperCase();
     const details=document.createElement('span');details.className='item-details';
     const title=document.createElement('strong');title.textContent=item.name;
@@ -138,15 +138,15 @@ function renderLive(snapshot){
   el('snapshotSubtitle').textContent='Last sync: '+new Date(snapshot.capturedAt).toLocaleString()+
     (snapshot.rateSource==='unavailable'?' · Production-rate integration unavailable':' · Production rates available');
   el('itemsHeldSource').textContent='Storage and dimensional depot';
-  el('syncTag').textContent='LIVE · REFRESH 10 SEC';
+  el('syncTag').textContent=snapshot.source==='own-mod'?'LIVE · LOCAL MOD':'LIVE · FRM';
   el('sourceNote').textContent=(snapshot.warnings||[]).join(' ')||
     'Totals are storage and dimensional depot counts; production/consumption are the reported per-minute machine rates.';
   setMetrics(snapshot.items||[],true);renderTable();
 }
 function renderSave(snapshot,older=false){
-  state.snapshot=snapshot;
+  state.snapshot={...snapshot,older:Boolean(older)};
   el('connectionText').textContent='Showing local save';
-  el('liveTitle').textContent='Live monitoring not connected';
+  el('liveTitle').textContent='Automatic save tracking';
   el('snapshotTitle').textContent='Saved inventory';
   el('snapshotSubtitle').textContent=(snapshot.session||snapshot.name)+' · Saved '+new Date(snapshot.capturedAt).toLocaleString()+(older?' · Last readable save':'');
   el('syncTag').textContent='LOCAL SAVE · NOT LIVE';
@@ -171,7 +171,11 @@ async function previewSave(manual=false,explicit=false){
       else el('savePreviewStatus').textContent='No save selected.';
       return;
     }
-    if(state.mode!=='live')renderSave(result.snapshot,result.older);
+    if(state.mode!=='live' && (state.snapshot?.mode!=='save' ||
+      state.snapshot.capturedAt!==result.snapshot.capturedAt ||
+      state.snapshot.session!==result.snapshot.session ||
+      state.snapshot.name!==result.snapshot.name ||
+      state.snapshot.older!==Boolean(result.older)))renderSave(result.snapshot,result.older);
     el('savePreviewStatus').textContent=manual?'Showing the file you selected.':'Looking for new local saves while live data is unavailable.';
   }catch(error){
     el('savePreviewStatus').textContent='Could not read the save: '+(error.message||String(error));
@@ -186,19 +190,39 @@ function renderDisconnected(reason){
   el('connectionErrorText').textContent=reason;
   if(state.snapshot?.mode==='save'){
     el('connectionText').textContent='Showing local save';
-    el('liveTitle').textContent='Live monitoring not connected';
+    el('liveTitle').textContent='Automatic save tracking';
   }else{
     el('snapshotSubtitle').textContent=state.snapshot?
       'Connection interrupted · Values below are from your last successful sync.':
       'Show your latest local save or connect live monitoring.';
-    el('syncTag').textContent='RECONNECTING';
+    el('syncTag').textContent=state.snapshot?'LAST LIVE SYNC':'WAITING FOR SAVE';
   }
   if(state.saveMode==='auto')void previewSave();
 }
+const setupMessages={
+  'bundle-missing':'This build does not include a compiled live mod. Saved inventory updates automatically after each save.',
+  'loader-missing':'Satisfactory Mod Loader is not installed. Save tracking works without it.',
+  'installed':'Swiss Army Knife Telemetry has been installed. Restart Satisfactory and host or load your world.',
+  'already-installed':'Load a locally hosted world to start Swiss Army Knife Telemetry.',
+  'game-not-found':'Could not locate your Steam installation. Local saves still update automatically.',
+  'checking':'Checking for live telemetry. Local saves work without setup.',
+  'install-failed':'The bundled mod could not be installed. Your existing files were left alone.'
+};
 async function readLive(silent=false){
   if(state.busy)return;
   state.busy=true;
   try{
+    const own=await window.sak.ownLive();
+    if(own.snapshot){
+      renderLive(own.snapshot);
+      if(!silent)toast('Local live inventory synchronized.');
+      return;
+    }
+    if(!state.frmEnabled){
+      renderDisconnected(setupMessages[own.installation]||'Watching locally saved inventory. Load and save a world to refresh.');
+      if(!silent && state.saveMode==='auto')await previewSave(false,true);
+      return;
+    }
     const result=await window.sak.livePoll();
     if(result.connected){
       state.port=result.port;
@@ -304,19 +328,28 @@ document.querySelectorAll('[data-sort]').forEach(button=>
 el('refreshBtn').addEventListener('click',()=>action(()=>readLive(false)));
 el('previewSaveBtn').addEventListener('click',()=>{
   state.saveMode='auto';
-  localStorage.setItem('sak-save-preview','auto');
   void previewSave(false,true);
 });
 el('chooseSaveBtn').addEventListener('click',()=>{
   state.saveMode='manual';
-  localStorage.removeItem('sak-save-preview');
   void previewSave(true,true);
 });
 el('copyMonitorBtn').addEventListener('click',()=>action(async()=>{
   await window.sak.copyMonitorCommand();
   toast('Command copied. Paste it into Satisfactory’s in-game chat.');
 }));
-el('retryConnectionBtn').addEventListener('click',()=>action(()=>readLive(false)));
+el('retryConnectionBtn').addEventListener('click',()=>action(()=>{
+  state.frmEnabled=true;
+  localStorage.setItem('sak-frm','enabled');
+  el('enableFrm').checked=true;
+  return readLive(false);
+}));
+el('enableFrm').addEventListener('change',()=>{
+  state.frmEnabled=el('enableFrm').checked;
+  if(state.frmEnabled)localStorage.setItem('sak-frm','enabled');
+  else localStorage.removeItem('sak-frm');
+  void readLive(true);
+});
 el('openConnectionSettingsBtn').addEventListener('click',()=>switchTab('settings'));
 el('installFRMBtn').addEventListener('click',()=>action(()=>window.sak.openSiteExternally('mod-install')));
 el('autoDetectPortBtn').addEventListener('click',()=>action(async()=>{
@@ -419,11 +452,12 @@ async function initialize(){
     'Old main process detected. Quit and relaunch the updated executable.';
   window.sak.getAdBlocking().then(renderProtection).catch(()=>{});
   el('monitorPort').value=state.port;
+  el('enableFrm').checked=state.frmEnabled;
   if(state.session)el('currentSession').textContent='Session: '+state.session;
   if(state.saveMode==='auto')void previewSave();
   await Promise.allSettled([readLive(true),refreshSessions(),scanAutomatically(),state.session?updateInstalled():null]);
 }
 updateSortHeading();
 initialize().catch(error=>toast(error.message,true));
-setInterval(()=>{readLive(true).catch(()=>{});},10000);
+setInterval(()=>{readLive(true).catch(()=>{});},5000);
 setInterval(()=>{scanAutomatically().catch(()=>{});},15000);

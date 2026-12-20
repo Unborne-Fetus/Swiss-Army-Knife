@@ -8,6 +8,8 @@ const {getLiveSnapshot,validatePort} = require('./telemetry');
 const {listSaves,loadSaveSnapshot} = require('./saves');
 const blueprints = require('./blueprints');
 const {AutoDiscovery} = require('./autodiscovery');
+const {readOwnTelemetry}=require('./own-telemetry');
+const {findSteamGame,installBundledTelemetry}=require('./telemetry-installer');
 const {SavePreview,parseInWorker} = require('./save-preview');
 const savePreview=new SavePreview();
 const {clipboard}=require('electron');
@@ -41,6 +43,14 @@ let port=8080;
 let manualPort=false;
 let adBlockingEnabled=true;
 let adBlocking=null;
+let bundledModStatus={status:'checking'};
+async function firstRunTelemetry(){
+  if(process.platform!=='win32')return {status:'windows-only'};
+  const bundle=path.join(__dirname,'..','telemetry-bundle');
+  const steam=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles].filter(Boolean)
+    .map(root=>path.join(root,'Steam'));
+  return installBundledTelemetry({bundle,game:await findSteamGame(steam)});
+}
 
 function notify(message,isError=false) {
   if(mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('notice',{message,isError});
@@ -205,6 +215,10 @@ function handlers() {
     if(!adBlocking)throw Error('Ad blocking engine is still initializing.');
     return adBlocking.setEnabled(enabled);
   });
+  ipcMain.handle('live:own',async()=>{
+    const snapshot=await readOwnTelemetry();
+    return {snapshot,installation:bundledModStatus.status};
+  });
   ipcMain.handle('live:poll',async()=>{
     const result=await findFRM(port,{manual:manualPort});
     if(!result.ok)return {connected:false,code:result.code,port,attempted:result.attempted,
@@ -331,6 +345,8 @@ app.whenReady().then(async()=>{
   // application responsive while remote filter lists download.
   const protectionStartup=adBlocking.setEnabled(adBlockingEnabled);
   createMainWindow();
+  firstRunTelemetry().then(status=>{bundledModStatus=status;})
+    .catch(()=>{bundledModStatus={status:'install-failed'};});
   protectionStartup.then(result=>{
     if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('adblock:state',result);
     if(result.error)notify('Ad/tracker filter startup: '+result.error,true);

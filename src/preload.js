@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('sak',{
     catch(error){if(isMissingHandler(error))return null;throw error;}
   },
   livePoll:livePollWithCompatibility,
+  ownLive:()=>ipcRenderer.invoke('live:own'),
   autoPort:()=>ipcRenderer.invoke('live:automatic'),
   getAdBlocking:async()=>{
     try{return await ipcRenderer.invoke('adblock:status');}

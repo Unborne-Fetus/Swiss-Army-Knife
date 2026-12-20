@@ -1,0 +1,16 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "SemVersion": "0.1.0",
+  "FriendlyName": "Swiss Army Knife Telemetry",
+  "Description": "Read-only local storage and Dimensional Depot snapshots for Swiss Army Knife.",
+  "Category": "Modding",
+  "CanContainContent": false,
+  "RequiredOnRemote": false,
+  "AcceptsAnyRemoteVersion": true,
+  "BuiltInInitialFeatureState": "Active",
+  "Modules": [{"Name":"SwissArmyKnifeTelemetry","Type":"Runtime","LoadingPhase":"Default"}],
+  "Plugins": [{"Name":"SML","SemVersion":"^3.12.1","Enabled":true}],
+  "GameVersion": ">=520140"
+}

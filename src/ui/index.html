@@ -21,7 +21,7 @@
 <section class="view current" id="tab-dashboard">
   <div class="heading"><div><p class="eyebrow">LIVE FACTORY INTELLIGENCE</p>
     <h1>Your entire factory,<br><em>at a glance.</em></h1>
-    <p class="lead">Live inventory, production and consumption — automatically synchronized while Satisfactory is running.</p>
+    <p class="lead">Inventory updates automatically after each save. Live telemetry is shown separately when available.</p>
   </div><div class="heading-graphic"><div class="ring ring-one"></div><div class="ring ring-two"></div><div class="ring-core">S</div></div></div>
   <div class="panel recovery-panel" id="coreMismatch" hidden>
     <h2>Application update requires a restart</h2>
@@ -30,25 +30,25 @@
   <div class="panel live-bar">
     <div class="live-symbol"><span class="status-dot" id="liveDot"></span></div>
     <div class="live-desc"><strong id="liveTitle">Looking for your factory…</strong>
-      <p id="liveMessage">Detecting Ficsit Remote Monitoring on this PC. Live connection will retry automatically.</p></div>
+      <p id="liveMessage">Looking for your latest local save and checking for Swiss Army Knife Telemetry.</p></div>
     <button class="secondary" id="refreshBtn">↻ Sync now</button>
   </div>
   <div class="panel recovery-panel" id="connectionHelp" hidden>
-    <h2>Connect Satisfactory to Swiss Army Knife</h2>
-    <p id="connectionErrorText">Waiting for the local monitoring service.</p>
+    <h2>Factory data sources</h2>
+    <p id="connectionErrorText">Looking for your latest local save.</p>
     <div class="actions">
       <button class="primary" id="previewSaveBtn">Show latest local save</button>
       <button class="secondary" id="chooseSaveBtn">Choose save file</button>
     </div>
-    <p id="savePreviewStatus" role="status">No mod needed for a saved inventory. Production rates require live monitoring.</p>
-    <details class="recovery-steps"><summary>Set up live production rates</summary>
+    <p id="savePreviewStatus" role="status">No setup is needed to read local saves. The dashboard refreshes when you save.</p>
+    <details class="recovery-steps"><summary>Use Ficsit Remote Monitoring instead (optional)</summary>
       <p><strong>1.</strong> Install <b>Ficsit Remote Monitoring</b> through Satisfactory Mod Manager, then launch Satisfactory with the mod enabled.</p>
       <p><strong>2.</strong> Open in-game chat and enter <code>/frm http start</code> to start the monitoring server.</p>
       <p><strong>3.</strong> In the game's FRM mod settings, enable the <b>HTTP/Web Server Autostart</b> option so future launches connect automatically.</p>
     </details>
     <div class="actions"><button class="secondary" id="copyMonitorBtn">Copy start command</button>
       <button class="secondary" id="installFRMBtn">Get Ficsit Remote Monitoring ↗</button>
-      <button class="secondary" id="retryConnectionBtn">Check connection again</button>
+      <button class="secondary" id="retryConnectionBtn">Use FRM and connect</button>
       <button class="secondary" id="openConnectionSettingsBtn">Connection settings</button></div>
   </div>
   <div class="snapshot-heading"><div><h2 id="snapshotTitle">Live factory overview</h2>
@@ -74,7 +74,7 @@
         <th class="numeric"><button class="sort-head" data-sort="consumed">CONS / MIN <span class="sort-arrow"></span></button></th>
         <th class="numeric"><button class="sort-head" data-sort="net">NET / MIN <span class="sort-arrow"></span></button></th>
       </tr></thead>
-      <tbody id="itemRows"><tr><td colspan="7" class="empty">Connecting to live Satisfactory telemetry…</td></tr></tbody>
+      <tbody id="itemRows"><tr><td colspan="7" class="empty">Looking for a saved factory…</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -133,6 +133,7 @@
     <div class="inline"><span class="muted fixed">127.0.0.1 :</span><input type="number" min="1" max="65535" id="monitorPort" value="8080">
       <button class="primary" id="savePortBtn">Save and reconnect</button>
       <button class="secondary" id="autoDetectPortBtn">Auto-detect port</button></div>
+    <label><input id="enableFrm" type="checkbox"> Enable optional FRM connection</label>
     <p id="settingsStatus">To see live game data, install and enable Ficsit Remote Monitoring using Satisfactory Mod Manager.</p>
     <button class="secondary" id="openModInfo">Monitoring mod documentation ↗</button>
     <div class="setting-divider"></div>
